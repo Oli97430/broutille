@@ -84,10 +84,14 @@ def jour_fr(iso):
 
 class Serveur:
     """source() -> (image BGR, etat) ou None ; dossier() -> dossier des visites ;
-    apres_modif() : prévient l'application qu'une fiche a changé (appelé depuis un fil du serveur)."""
+    apres_modif() : prévient l'application qu'une fiche a changé (appelé depuis un fil du serveur).
+    cameras() -> [{"id", "nom", "active", "presence", "figee"}] : plusieurs caméras ; source(id) donne
+    alors l'image de celle-là (source() : celle affichée sur le PC)."""
 
-    def __init__(self, registre, dossier, source, code, apres_modif=lambda: None, port=PORT, hote="0.0.0.0", secret=None):
+    def __init__(self, registre, dossier, source, code, apres_modif=lambda: None, port=PORT, hote="0.0.0.0", secret=None,
+                 cameras=None):
         self.registre, self.dossier, self.source = registre, dossier, source
+        self.cameras = cameras or (lambda: [])
         self.code, self.apres_modif = code, apres_modif
         # le cookie n'est pas le code : un jeton de 256 bits tiré du code et d'un secret propre à ce PC.
         # Impossible à deviner, il change avec le code. secret : gardé dans la config pour que les
@@ -108,7 +112,7 @@ class Serveur:
         self._verrou_cnx = threading.Lock()
         self.flux = threading.BoundedSemaphore(3)       # directs MJPEG simultanés
         self.envois = threading.BoundedSemaphore(2)     # photos reçues en même temps
-        self._image = (0.0, None)       # dernière image encodée, partagée entre spectateurs
+        self._image = {}                # caméra -> (instant, dernière image encodée), partagée entre spectateurs
         self._verrou_image = threading.Lock()
         self.httpd = ThreadingHTTPServer((hote, port), Gestion)
         self.httpd.daemon_threads = True
@@ -137,19 +141,26 @@ class Serveur:
         return base + (f"?code={self.code}" if avec_code else "")
 
     # --- images
-    def image_direct(self, largeur=960):
+    def camera_valide(self, ident):
+        """L'identifiant s'il désigne une caméra connue, sinon None (la caméra affichée sur le PC)."""
+        return ident if ident and any(c.get("id") == ident for c in self.cameras()) else None
+
+    def donnees(self, cam=None):
+        return self.source(cam) if cam else self.source()
+
+    def image_direct(self, largeur=960, cam=None):
         """JPEG de l'image en cours, avec le nom des tortues reconnues ; None sans surveillance.
-        Encodée une fois pour tous les spectateurs (au plus ~6 fois par seconde)."""
+        Encodée une fois pour tous les spectateurs d'une caméra (au plus ~6 fois par seconde)."""
         with self._verrou_image:
-            instant, jpeg = self._image
+            instant, jpeg = self._image.get(cam, (0.0, None))
             if jpeg is not None and time.time() - instant < 0.15:
                 return jpeg
-            jpeg = self._encoder_direct(largeur)
-            self._image = (time.time(), jpeg)
+            jpeg = self._encoder_direct(largeur, cam)
+            self._image[cam] = (time.time(), jpeg)
             return jpeg
 
-    def _encoder_direct(self, largeur):
-        donnees = self.source()
+    def _encoder_direct(self, largeur, cam=None):
+        donnees = self.donnees(cam)
         if not donnees:
             return None
         image, etat = donnees
@@ -215,8 +226,12 @@ class Serveur:
                             "vue": jour_fr(derniere_vue.get(cle, "")), "visites": visites.get(cle, 0),
                             "poids": rapports.poids_lisible(b["dernier"]["g"]) if b else "",
                             "alerte_poids": bool(b and b["alerte"])})
-        return {"surveillance": donnees is not None,
-                "presence": donnees[1].get("presence", 0) if donnees else 0,
+        cams = [{"id": str(c.get("id", "")), "nom": str(c.get("nom", "")), "active": bool(c.get("active")),
+                 "presence": int(c.get("presence") or 0), "figee": bool(c.get("figee"))} for c in self.cameras()]
+        return {"surveillance": donnees is not None or any(c["active"] for c in cams),
+                "presence": sum(c["presence"] for c in cams if c["active"]) if cams
+                else (donnees[1].get("presence", 0) if donnees else 0),
+                "cameras": cams,
                 "aujourdhui": [{"nom": n, "duree": duree_lisible(s)} for n, s in sorted(temps.items(), key=lambda x: -x[1])],
                 "derniere": derniere, "tortues": tortues, "heure": datetime.now().strftime("%H:%M"),
                 "clips": [p.name for p in self.clips()[:12]]}
@@ -410,9 +425,10 @@ class _Gestion(BaseHTTPRequestHandler):
             f = a.tortue(q.get("cle", [""])[0])
             self._json(f, 200) if f else self._json({"erreur": t("inconnue")}, 404)
         elif chemin == "/image.jpg":
-            self._envoyer(200, a.image_direct() or a.image_attente(), "image/jpeg")
+            cam = a.camera_valide(q.get("cam", [""])[0])
+            self._envoyer(200, a.image_direct(cam=cam) or a.image_attente(), "image/jpeg")
         elif chemin == "/direct.mjpg":
-            self._mjpeg()
+            self._mjpeg(a.camera_valide(q.get("cam", [""])[0]))
         elif chemin.startswith("/img/visite/"):
             nom = chemin[len("/img/visite/"):]
             if NOM_IMAGE.match(nom):        # pas de « E:x.jpg » ni de chemin : un nom de photo, rien d'autre
@@ -479,17 +495,17 @@ class _Gestion(BaseHTTPRequestHandler):
                 self.wfile.write(bloc)
                 reste -= len(bloc)
 
-    def _mjpeg(self):
+    def _mjpeg(self, cam=None):
         """Direct en MJPEG, ~5 images/s : lu tel quel par la balise <img> du navigateur du téléphone."""
         if not self.app.flux.acquire(blocking=False):
             self._envoyer(503, t("trop de directs ouverts"), TEXTE)
             return
         try:
-            self._flux_mjpeg()
+            self._flux_mjpeg(cam)
         finally:
             self.app.flux.release()
 
-    def _flux_mjpeg(self):
+    def _flux_mjpeg(self, cam=None):
         self.send_response(200)
         self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=image")
         self.send_header("Cache-Control", "no-store")
@@ -498,11 +514,11 @@ class _Gestion(BaseHTTPRequestHandler):
         self.close_connection = True
         fin = time.time() + 3600             # une heure max par connexion : la page se reconnecte seule
         while time.time() < fin and self.app.actif:
-            jpeg = self.app.image_direct() or self.app.image_attente()
+            jpeg = self.app.image_direct(cam=cam) or self.app.image_attente()
             self.wfile.write(b"--image\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpeg)).encode()
                              + b"\r\n\r\n" + jpeg + b"\r\n")
             self.wfile.flush()
-            time.sleep(0.2 if self.app.source() else 2.0)
+            time.sleep(0.2 if self.app.donnees(cam) else 2.0)
 
     # --- POST
     def do_POST(self):
@@ -610,6 +626,9 @@ PAGE = r"""<!doctype html><html lang="__LANGUE__"><head><meta charset="utf-8">
 header{display:flex;align-items:center;justify-content:space-between;padding:14px 0 10px;position:sticky;top:0;background:var(--fond);z-index:2}
 h1{font-size:22px;margin:0}.pastille{font-size:14px;font-weight:600;padding:6px 12px;border-radius:20px;background:var(--carte);color:var(--discret)}
 .pastille.on{color:var(--vert)}.pastille.table{color:var(--rouge)}
+.cams{display:flex;gap:8px;overflow-x:auto;padding:0 0 10px}.cams:empty{display:none}
+.cam{flex:none;font:600 14px system-ui,sans-serif;padding:7px 12px;border-radius:18px;border:1px solid var(--bord);background:var(--carte);color:var(--discret)}
+.cam.on{color:var(--vert)}.cam.table{color:var(--rouge)}.cam.figee{color:var(--ambre)}.cam.choisie{background:var(--bord);border-color:var(--discret)}
 .video{width:100%;border-radius:12px;background:#000;display:block;aspect-ratio:16/9;object-fit:contain}
 section{background:var(--carte);border-radius:14px;padding:14px;margin-top:14px}h2{font-size:13px;letter-spacing:.06em;color:var(--discret);margin:0 0 10px;text-transform:uppercase}
 .ligne{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bord)}.ligne:last-child{border:0}
@@ -627,7 +646,8 @@ button.sec{background:var(--bord);color:var(--texte)}.album{display:grid;grid-te
 .clip a.b{display:inline-block;width:auto;margin-top:8px;padding:8px 14px;border-radius:10px;background:var(--vert);color:#10200a;font-weight:600;text-decoration:none}
 </style></head><body>
 <header><h1>🐢 Broutille</h1><span id="pastille" class="pastille">…</span></header>
-<img class="video" id="video" src="/direct.mjpg" alt="">
+<div id="cams" class="cams"></div>
+<img class="video" id="video" alt="">
 <section><h2 id="t-aujourdhui"></h2><div id="aujourdhui" class="discret">…</div></section>
 <section><h2 id="t-derniere"></h2><div id="derniere" class="discret">…</div></section>
 <section><h2 id="t-tortues"></h2><div id="tortues" class="tortues"></div></section>
@@ -644,7 +664,15 @@ $("#t-aujourdhui").textContent=T("Aujourd'hui à table");$("#t-derniere").textCo
 $("#t-tortues").textContent=T("Mes tortues");$("#t-clips").textContent="🎬 "+T("Clips à partager");
 function message(t,err){const m=$("#msg");m.textContent=t;m.className="msg"+(err?" err":"");m.style.display="block";setTimeout(()=>m.style.display="none",2500)}
 async function api(u,o){const r=await fetch(u,o);if(r.status===403){location.reload();throw 0}const j=await r.json();if(!r.ok)throw new Error(j.erreur||T("Erreur"));return j}
-async function etat(){try{const e=await api("/api/etat");
+let CAM="";try{CAM=localStorage.getItem("broutille_cam")||""}catch(e){}
+function direct(){$("#video").src="/direct.mjpg?"+(CAM?"cam="+encodeURIComponent(CAM)+"&":"")+"t="+Date.now()}
+function cameras(liste){const c=$("#cams");if(liste.length<2){c.innerHTML="";if(CAM){CAM="";direct()}return}
+ if(CAM&&!liste.some(x=>x.id===CAM)){CAM="";direct()}
+ const cle=JSON.stringify(liste)+CAM;if(c.dataset.cle===cle)return;c.dataset.cle=cle;c.innerHTML="";
+ for(const x of liste){const b=document.createElement("button");b.className="cam"+(x.figee?" figee":x.presence?" table":x.active?" on":"")+(x.id===CAM?" choisie":"");
+  b.textContent="● "+x.nom+(x.presence?"  "+x.presence+" 🐢":"");
+  b.addEventListener("click",()=>{CAM=x.id;try{localStorage.setItem("broutille_cam",CAM)}catch(e){}direct();c.dataset.cle="";cameras(liste)});c.appendChild(b)}}
+async function etat(){try{const e=await api("/api/etat");cameras(e.cameras||[]);
  const p=$("#pastille");p.textContent="● "+(!e.surveillance?T("En veille"):e.presence?T("{n} à table",{n:e.presence}):T("Surveillance"));p.className="pastille"+(e.presence?" table":e.surveillance?" on":"");
  $("#aujourdhui").innerHTML=e.aujourdhui.length?e.aujourdhui.map(x=>`<div class="ligne"><span>${esc(x.nom)}</span><span class="discret">${esc(x.duree)}</span></div>`).join(""):esc(T("Pas encore de repas"));
  const d=e.derniere;$("#derniere").innerHTML=d?`<div class="derniere">${d.photo?`<img src="/img/visite/${encodeURIComponent(d.photo)}">`:""}<div><b>${esc(d.nom)}</b><br><span class="discret">${esc(d.quand)} · ${esc(d.duree)}</span></div></div>`:esc(T("Aucune visite"));
@@ -666,9 +694,9 @@ async function peser(cle){try{await api("/api/pesee",{method:"POST",body:JSON.st
 async function noter(cle){try{await api("/api/note",{method:"POST",body:JSON.stringify({cle,type:$("#nt").value,date:$("#nd").value,texte:$("#nx").value})});message(T("Noté"));fiche(cle)}catch(e){message(e.message||T("Erreur"),1)}}
 async function envoyer(cle,fichiers){let n=0;for(const f of fichiers){try{await api(`/api/photo?cle=${encodeURIComponent(cle)}&nom=${encodeURIComponent(f.name)}`,{method:"POST",body:f});n++}catch(e){message(e.message||T("Erreur"),1)}}
  if(n){message(PL(n)?T("{n} photo ajoutée",{n}):T("{n} photos ajoutées",{n}));fiche(cle);etat()}}
-$("#video").onerror=()=>setTimeout(()=>$("#video").src="/direct.mjpg?"+Date.now(),3000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){$("#video").src="/direct.mjpg?"+Date.now();etat()}});
-function clips(liste){const c=$("#clips");const avant=c.dataset.liste||"";const maintenant=liste.join("|");if(avant===maintenant)return;c.dataset.liste=maintenant;
+$("#video").onerror=()=>setTimeout(direct,3000);direct();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){direct();etat()}});
+function clips(liste){const c=$("#clips");const maintenant=liste.join("|");if(c.dataset.liste===maintenant)return;c.dataset.liste=maintenant;
  c.innerHTML=liste.length?liste.map(n=>`<div class="clip"><video controls playsinline preload="metadata" src="/clips/${encodeURIComponent(n)}#t=0.5"></video><div><b>${esc(n.slice(17,-4).replace(/_/g," "))}</b><br><span class="discret">${esc(T("{date} à {heure}",{date:n.slice(8,10)+"/"+n.slice(5,7),heure:n.slice(11,16).replace("-",":")}))}</span><br><a class="b" href="/clips/${encodeURIComponent(n)}?telecharger=1" download>⬇ ${esc(T("Télécharger"))}</a></div></div>`).join(""):esc(T("Pas encore de clip : il s'en fait un après la visite d'une tortue reconnue."))}
 etat();setInterval(etat,10000);
 </script></body></html>"""

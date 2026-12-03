@@ -575,5 +575,11 @@
  "{nom} ?": "{nom}?",
  "tortue inconnue": "onbekende schildpad",
  "inconnue": "onbekend",
- "poids illisible": "onleesbaar gewicht"
+ "poids illisible": "onleesbaar gewicht",
+ "Mise à jour": "Update",
+ "Broutille {version} est disponible (vous avez la {actuelle}).\n\nTélécharger l'installateur ? Fermez Broutille avant de le lancer : vos tortues, visites et réglages sont gardés.": "Broutille {version} is beschikbaar (u hebt {actuelle}).\n\nHet installatieprogramma downloaden? Sluit Broutille voordat u het start: uw schildpadden, bezoeken en instellingen blijven bewaard.",
+ "Signaler les nouvelles versions": "Nieuwe versies melden",
+ "Version {version} disponible": "Versie {version} beschikbaar",
+ "{nom} arrive à table": "{nom} komt eten",
+ "{nom} repart après {duree}": "{nom} vertrekt na {duree}"
 }

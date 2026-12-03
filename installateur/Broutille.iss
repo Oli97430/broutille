@@ -3,7 +3,7 @@
 ; bibliothèques (preparer.ps1). Une mise à jour garde l'environnement déjà téléchargé.
 
 #define Nom "Broutille"
-#define Version "1.6.1"
+#define Version "1.7.0"
 #define Script "broutille_app.py"
 #define Icone "broutille.ico"
 

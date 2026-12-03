@@ -575,5 +575,11 @@
  "{nom} ?": "{nom}？",
  "tortue inconnue": "未知陆龟",
  "inconnue": "未知",
- "poids illisible": "无法识别体重"
+ "poids illisible": "无法识别体重",
+ "Mise à jour": "更新",
+ "Broutille {version} est disponible (vous avez la {actuelle}).\n\nTélécharger l'installateur ? Fermez Broutille avant de le lancer : vos tortues, visites et réglages sont gardés.": "Broutille {version} 已发布（当前版本 {actuelle}）。\n\n要下载安装程序吗？运行前请先关闭 Broutille：陆龟、到访记录和设置都会保留。",
+ "Signaler les nouvelles versions": "有新版本时提醒",
+ "Version {version} disponible": "新版本 {version} 可用",
+ "{nom} arrive à table": "{nom} 来吃饭了",
+ "{nom} repart après {duree}": "{nom} 吃了 {duree} 后离开"
 }

@@ -575,5 +575,11 @@
  "{nom} ?": "{nom}?",
  "tortue inconnue": "tartaruga desconhecida",
  "inconnue": "desconhecida",
- "poids illisible": "peso ilegível"
+ "poids illisible": "peso ilegível",
+ "Mise à jour": "Atualização",
+ "Broutille {version} est disponible (vous avez la {actuelle}).\n\nTélécharger l'installateur ? Fermez Broutille avant de le lancer : vos tortues, visites et réglages sont gardés.": "O Broutille {version} está disponível (você tem a {actuelle}).\n\nBaixar o instalador? Feche o Broutille antes de executá-lo: suas tartarugas, visitas e configurações são mantidas.",
+ "Signaler les nouvelles versions": "Avisar sobre novas versões",
+ "Version {version} disponible": "Versão {version} disponível",
+ "{nom} arrive à table": "{nom} chega para comer",
+ "{nom} repart après {duree}": "{nom} sai depois de {duree}"
 }

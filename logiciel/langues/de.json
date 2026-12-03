@@ -575,5 +575,11 @@
  "{nom} ?": "{nom}?",
  "tortue inconnue": "unbekannte Schildkröte",
  "inconnue": "unbekannt",
- "poids illisible": "Gewicht unlesbar"
+ "poids illisible": "Gewicht unlesbar",
+ "Mise à jour": "Update",
+ "Broutille {version} est disponible (vous avez la {actuelle}).\n\nTélécharger l'installateur ? Fermez Broutille avant de le lancer : vos tortues, visites et réglages sont gardés.": "Broutille {version} ist verfügbar (Sie haben {actuelle}).\n\nInstallationsprogramm herunterladen? Schließen Sie Broutille vor dem Start: Ihre Schildkröten, Besuche und Einstellungen bleiben erhalten.",
+ "Signaler les nouvelles versions": "Über neue Versionen informieren",
+ "Version {version} disponible": "Version {version} verfügbar",
+ "{nom} arrive à table": "{nom} kommt zum Fressen",
+ "{nom} repart après {duree}": "{nom} geht nach {duree}"
 }

@@ -575,5 +575,11 @@
  "{nom} ?": "{nom}？",
  "tortue inconnue": "不明なリクガメ",
  "inconnue": "不明",
- "poids illisible": "体重を読み取れません"
+ "poids illisible": "体重を読み取れません",
+ "Mise à jour": "アップデート",
+ "Broutille {version} est disponible (vous avez la {actuelle}).\n\nTélécharger l'installateur ? Fermez Broutille avant de le lancer : vos tortues, visites et réglages sont gardés.": "Broutille {version} が利用できます（現在 {actuelle}）。\n\nインストーラーをダウンロードしますか？実行前に Broutille を終了してください。リクガメ、来訪、設定はそのまま残ります。",
+ "Signaler les nouvelles versions": "新しいバージョンを通知",
+ "Version {version} disponible": "バージョン {version} が利用可能",
+ "{nom} arrive à table": "{nom} がエサ場に来ました",
+ "{nom} repart après {duree}": "{nom} が {duree} で帰りました"
 }

@@ -593,7 +593,7 @@ La case *Les apprendre aussi pour la reconnaissance* ajoute aussi les photos à 
 
 Sur la page :
 
-- le direct, avec le nom des tortues reconnues ;
+- le direct, avec le nom des tortues reconnues ; avec plusieurs caméras, une pastille par caméra permet de choisir celle qu'on regarde ;
 - les repas du jour et la dernière visite ;
 - vos tortues : touchez-en une pour noter une **pesée**, un **soin**, ou ajouter une **photo** prise sur place.
 
@@ -645,6 +645,8 @@ Diffusez cette fenêtre avec OBS (source *Capture de fenêtre* « Broutille — 
 | Touche | Effet |
 |---|---|
 | **P** | photo 1920×1080 dans le dossier `partage`, prête pour les réseaux sociaux |
+
+Pendant le direct, un **fil d'événements** s'affiche en bas à droite une quinzaine de secondes : « 14:32 TOBLERONE arrive à table », « TOBLERONE repart après 12 min ». Avec plusieurs caméras, il précise laquelle.
 | **Échap**, **F11** ou double-clic | sortir |
 
 Couleurs : **orange** pour une fiche provisoire, **rouge** pour une tortue absente depuis trop longtemps.
@@ -705,6 +707,7 @@ Toutes les visites sont dans `visites.csv`, lisible par Excel. Fermez-le après 
 
 | Réglage | Effet | Par défaut |
 |---|---|---|
+| Signaler les nouvelles versions | au démarrage, Broutille regarde sur GitHub si une version plus récente existe et l'affiche en haut de la fenêtre ; un clic télécharge l'installateur | coché |
 | Langue | interface, page du téléphone, alertes, graphiques et fiche PDF, en 13 langues ; appliquée au prochain démarrage | langue de Windows (anglais si elle n'est pas traduite) |
 | Dossier des visites | où tout est rangé | `Vidéos\Broutille` |
 | Signaler une tortue absente | alerte rouge | 3 jours |

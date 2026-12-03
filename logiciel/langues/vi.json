@@ -575,5 +575,11 @@
  "{nom} ?": "{nom}?",
  "tortue inconnue": "rùa không rõ",
  "inconnue": "không rõ",
- "poids illisible": "không đọc được cân nặng"
+ "poids illisible": "không đọc được cân nặng",
+ "Mise à jour": "Cập nhật",
+ "Broutille {version} est disponible (vous avez la {actuelle}).\n\nTélécharger l'installateur ? Fermez Broutille avant de le lancer : vos tortues, visites et réglages sont gardés.": "Đã có Broutille {version} (bạn đang dùng {actuelle}).\n\nTải trình cài đặt? Hãy đóng Broutille trước khi chạy: rùa, lượt ghé và cài đặt của bạn được giữ nguyên.",
+ "Signaler les nouvelles versions": "Báo khi có phiên bản mới",
+ "Version {version} disponible": "Đã có phiên bản {version}",
+ "{nom} arrive à table": "{nom} đến ăn",
+ "{nom} repart après {duree}": "{nom} rời đi sau {duree}"
 }

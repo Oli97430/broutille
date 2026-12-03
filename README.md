@@ -40,10 +40,11 @@
 
 | | |
 |---|---|
-| 📱 **Téléphone** | Une page sur le Wi-Fi de la maison, ouverte en scannant un QR code et protégée par un code : direct, repas du jour, fiches, pesée ou soin noté depuis le jardin, photo ajoutée à l'album. |
+| 📱 **Téléphone** | Une page sur le Wi-Fi de la maison, ouverte en scannant un QR code et protégée par un code : direct de la caméra de votre choix, repas du jour, fiches, pesée ou soin noté depuis le jardin, photo ajoutée à l'album. |
 | 🔔 **Alertes** | Même loin de la maison, avec l'appli gratuite ntfy : tortue absente, perte de poids, image figée, surveillance arrêtée. Une alerte par épisode. |
 | 🎬 **Clips verticaux** | Après la visite d'une tortue reconnue : 1080 × 1920, 25 s, le cadre suit la tortue, nom et âge incrustés. Prêts pour Shorts, Reels et TikTok, téléchargeables depuis le téléphone. |
-| 📺 **Plein écran** | Pour diffuser en direct sur YouTube (avec OBS) : noms et âges des tortues reconnues, « EN DIRECT », heure, repas du jour, rien de privé à l'écran. Touche P : photo 1920 × 1080. |
+| 📺 **Plein écran** | Pour diffuser en direct sur YouTube (avec OBS) : noms et âges des tortues reconnues, « EN DIRECT », heure, repas du jour, un fil d'événements (« TOBLERONE arrive à table »), rien de privé à l'écran. Touche P : photo 1920 × 1080. |
+| ⬇ **Mises à jour** | Une nouvelle version publiée est signalée en haut de la fenêtre ; un clic télécharge l'installateur. |
 | 💾 **Sauvegarde** | Une archive par jour sur clé USB ou OneDrive : journal, fiches, pesées, carnets, galeries, positions. |
 
 ## Configuration

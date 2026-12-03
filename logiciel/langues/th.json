@@ -575,5 +575,11 @@
  "{nom} ?": "{nom}?",
  "tortue inconnue": "เต่าที่ไม่รู้จัก",
  "inconnue": "ไม่รู้จัก",
- "poids illisible": "อ่านน้ำหนักไม่ได้"
+ "poids illisible": "อ่านน้ำหนักไม่ได้",
+ "Mise à jour": "อัปเดต",
+ "Broutille {version} est disponible (vous avez la {actuelle}).\n\nTélécharger l'installateur ? Fermez Broutille avant de le lancer : vos tortues, visites et réglages sont gardés.": "Broutille {version} พร้อมใช้งานแล้ว (คุณใช้ {actuelle})\n\nดาวน์โหลดตัวติดตั้งไหม ปิด Broutille ก่อนเปิดตัวติดตั้ง เต่า การมากิน และการตั้งค่าของคุณจะยังอยู่ครบ",
+ "Signaler les nouvelles versions": "แจ้งเมื่อมีเวอร์ชันใหม่",
+ "Version {version} disponible": "มีเวอร์ชัน {version} แล้ว",
+ "{nom} arrive à table": "{nom} มากินแล้ว",
+ "{nom} repart après {duree}": "{nom} กลับไปหลัง {duree}"
 }

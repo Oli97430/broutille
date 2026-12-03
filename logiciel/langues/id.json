@@ -575,5 +575,11 @@
  "{nom} ?": "{nom}?",
  "tortue inconnue": "kura-kura tak dikenal",
  "inconnue": "tak dikenal",
- "poids illisible": "berat tak terbaca"
+ "poids illisible": "berat tak terbaca",
+ "Mise à jour": "Pembaruan",
+ "Broutille {version} est disponible (vous avez la {actuelle}).\n\nTélécharger l'installateur ? Fermez Broutille avant de le lancer : vos tortues, visites et réglages sont gardés.": "Broutille {version} tersedia (Anda memakai {actuelle}).\n\nUnduh penginstal? Tutup Broutille sebelum menjalankannya: kura-kura, kunjungan, dan pengaturan Anda tetap disimpan.",
+ "Signaler les nouvelles versions": "Beri tahu versi baru",
+ "Version {version} disponible": "Versi {version} tersedia",
+ "{nom} arrive à table": "{nom} datang makan",
+ "{nom} repart après {duree}": "{nom} pergi setelah {duree}"
 }

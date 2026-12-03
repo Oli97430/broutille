@@ -15,7 +15,7 @@ import threading
 import time
 import tkinter as tk
 import traceback
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import datetime, timedelta
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -45,6 +45,31 @@ ICI = Path(__file__).resolve().parent
 if (ICI / "hf_cache").is_dir():     # version installée : modèles livrés avec l'installateur
     os.environ.setdefault("HF_HOME", str(ICI / "hf_cache"))
 CONFIG = Path.home() / ".broutille.json"
+VERSION = "1.7.0"
+DEPOT = "Oli97430/broutille"
+INSTALLATEUR = f"https://github.com/{DEPOT}/releases/latest/download/Broutille-Setup.exe"
+
+
+def version_tuple(texte):
+    """« v1.10.2 » → (1, 10, 2) ; () si ce n'est pas un numéro de version."""
+    try:
+        return tuple(int(x) for x in str(texte).strip().lstrip("vV").split("."))
+    except ValueError:
+        return ()
+
+
+def derniere_version(delai=8):
+    """Numéro de la dernière version publiée sur GitHub (« 1.7.1 »), ou None sans réseau.
+    Une simple question à l'API publique : rien n'est envoyé de ce PC."""
+    import urllib.request
+    req = urllib.request.Request(f"https://api.github.com/repos/{DEPOT}/releases/latest",
+                                 headers={"User-Agent": "Broutille", "Accept": "application/vnd.github+json"})
+    try:
+        with urllib.request.urlopen(req, timeout=delai) as rep:
+            etiquette = json.loads(rep.read(200000).decode("utf-8")).get("tag_name", "")
+    except (OSError, ValueError):
+        return None
+    return etiquette.lstrip("vV") if version_tuple(etiquette) else None
 DEFAUTS = {
     "source": "0",              # source de la caméra affichée (copie de cameras[...]["source"])
     "cameras": [],              # [{"id", "nom", "source"}] : une surveillance par caméra
@@ -74,6 +99,7 @@ DEFAUTS = {
     "ntfy_serveur": alertes.SERVEUR,
     "clips_auto": True,         # clip vertical (Shorts / Reels) après la visite d'une tortue reconnue
     "langue": "",               # "" = langue de Windows
+    "verifier_maj": True,       # au démarrage, regarder sur GitHub si une version plus récente existe
 }
 
 # Thème
@@ -215,6 +241,9 @@ class App:
         self.fenetres_fiche = {}        # clé -> fenêtre de fiche ouverte
         self.diffusion = None           # fenêtre plein écran pour le stream (YouTube…)
         self.repas_du_jour = []         # [(nom, secondes)] des repas d'aujourd'hui, les plus longs d'abord
+        self.fil_direct = deque(maxlen=20)      # (instant, heure, texte) : événements montrés en plein écran
+        self.annoncees = {}             # tortue -> instant de sa dernière arrivée annoncée
+        self.maj_disponible = None
         self.image_web = {}             # caméra -> dernière image, pour le téléphone
         self.serveur_web = None
         self.alertes = None
@@ -241,6 +270,8 @@ class App:
         elif self.cfg["demarrage_auto"]:
             self.root.after(500, lambda: self.tout_demarrer(insister=True))
         self.root.after(15000, self._sauvegarde_auto)
+        if self.cfg["verifier_maj"]:
+            self.root.after(8000, self._verifier_maj)
         self._maj_alertes()
         threading.Thread(target=self._fil_clips, daemon=True).start()
         if self.cfg["web_actif"]:
@@ -409,6 +440,8 @@ class App:
         self.pastille.pack(side="right")
         self.lbl_modele = tk.Label(tete, text=t("Modèles : chargement…"), bg=FOND, fg=DISCRET, font=PT(10))
         self.lbl_modele.pack(side="right", padx=16)
+        self.lbl_maj = tk.Label(tete, bg=FOND, fg=AMBRE, font=PT(10, True), cursor="hand2")   # montré si une version existe
+        self.lbl_maj.bind("<Button-1>", lambda _e: self._telecharger_maj())
 
         cadre_barre = tk.Frame(r, bg=FOND)
         cadre_barre.grid(row=1, column=0, sticky="ew", padx=20, pady=(4, 10))
@@ -800,7 +833,11 @@ class App:
         v_go = tk.StringVar(value=str(self.cfg["menage_go"]))
         ligne(3, t("Taille maximale du dossier (Go, 0 = sans limite)"), v_go, 8)
         v_auto = tk.BooleanVar(value=self.cfg["demarrage_auto"])
-        ttk.Checkbutton(f, text=t("Démarrer la surveillance à l'ouverture"), variable=v_auto).grid(row=4, column=0, columnspan=2, sticky="w", pady=6)
+        cases = tk.Frame(f, bg=CARTE)
+        cases.grid(row=4, column=0, columnspan=3, sticky="w", pady=6)
+        ttk.Checkbutton(cases, text=t("Démarrer la surveillance à l'ouverture"), variable=v_auto).pack(side="left")
+        v_maj = tk.BooleanVar(value=self.cfg["verifier_maj"])
+        ttk.Checkbutton(cases, text=t("Signaler les nouvelles versions"), variable=v_maj).pack(side="left", padx=(24, 0))
         v_windows = tk.BooleanVar(value=demarrage.est_active())
         ttk.Checkbutton(f, text=t("Lancer Broutille au démarrage de Windows (la surveillance démarre seule)"),
                         variable=v_windows).grid(row=5, column=0, columnspan=3, sticky="w", pady=6)
@@ -911,7 +948,8 @@ class App:
             self.cfg.update(dossier=v_dossier.get(), alerte_jours=alerte, menage_jours=jours, menage_go=go,
                             demarrage_auto=v_auto.get(), especes_actives=actives, lancer_avant=v_avant.get().strip(),
                             sans_admin=v_sans_admin.get(), relance_auto=v_relance.get(), relance_point=point[0],
-                            sauvegarde_dossier=v_sauvegarde.get().strip(), rappel_pesee_jours=max(0, rappel), langue=langue)
+                            sauvegarde_dossier=v_sauvegarde.get().strip(), rappel_pesee_jours=max(0, rappel), langue=langue,
+                            verifier_maj=v_maj.get())
             self._ecrire_config()
             self._sauvegarde_maintenant()
             f.destroy()
@@ -1131,10 +1169,35 @@ class App:
             self.derniere_image[ident] = (image, etat)
             self.image_web[ident] = (image, etat)      # lue par le serveur du téléphone, sans la consommer
             self.presence[ident] = etat["presence"]
+        # arrivées, pour le fil du direct : une tortue reconnue qu'on n'a pas annoncée depuis 10 min
+        maintenant = time.time()
+        for _numero, _boite, texte, sure, *reste in etat.get("pistes", []):
+            cle = reste[0] if reste else None
+            if sure and cle and texte and not texte.endswith("?") and maintenant - self.annoncees.get(cle, 0) > 600:
+                fiche = self.registre.fiches.get(cle)
+                if fiche:
+                    self.annoncees[cle] = maintenant
+                    self._evenement(t("{nom} arrive à table", nom=fiche["nom"]), ident)
 
-    def _image_web(self):
-        """Image du téléphone : la caméra affichée si elle tourne, sinon une autre qui tourne."""
+    def _evenement(self, texte, ident=None):
+        """Ajoute une ligne au fil du direct (affichée une quinzaine de secondes en plein écran)."""
+        cam = self._camera(ident) if ident and len(self.cfg["cameras"]) > 1 else None
+        self.fil_direct.append((time.time(), datetime.now().strftime("%H:%M"),
+                                texte + (f"  ·  {cam['nom']}" if cam else "")))
+
+    def _cameras_web(self):
+        """État des caméras pour la page du téléphone (appelé depuis un fil du serveur)."""
         with self.verrou:
+            presence = dict(self.presence)
+        return [{"id": c["id"], "nom": c["nom"], "active": c["id"] in self.surveillances,
+                 "presence": presence.get(c["id"], 0) if c["id"] in self.surveillances else 0,
+                 "figee": bool(self.figee.get(c["id"]))} for c in list(self.cfg["cameras"])]
+
+    def _image_web(self, ident=None):
+        """Image du téléphone : la caméra demandée ; sinon celle affichée si elle tourne, sinon une autre."""
+        with self.verrou:
+            if ident:
+                return self.image_web.get(ident) if ident in self.surveillances else None
             for ident in [self.cfg["camera_courante"]] + list(self.surveillances):
                 if ident in self.surveillances and ident in self.image_web:
                     return self.image_web[ident]
@@ -1191,6 +1254,10 @@ class App:
                 self.lbl_etat.configure(text=contenu)
             elif genre == "tortues":
                 self._maj_tortues()
+            elif genre == "maj":
+                self.maj_disponible = contenu
+                self.lbl_maj.configure(text="⬇  " + t("Version {version} disponible", version=contenu))
+                self.lbl_maj.pack(side="right", padx=(0, 4))
             elif genre == "figee":
                 ident, figee = contenu
                 self.figee[ident] = figee
@@ -1208,6 +1275,9 @@ class App:
                 self._maj_stats()
                 self._maj_tortues()
                 self._clip_auto(contenu)
+                if contenu.get("id_individu") in self.registre.fiches and secondes(contenu) >= 60:
+                    self._evenement(t("{nom} repart après {duree}", nom=self.registre.fiches[contenu["id_individu"]]["nom"],
+                                      duree=duree_lisible(secondes(contenu))))
             elif genre == "corrige":
                 self.charger_historique()
                 self.lbl_etat.configure(text=contenu)
@@ -1408,6 +1478,7 @@ class App:
                     self.serveur_web = web.Serveur(self.registre, lambda: self.dossier,
                                                    self._image_web,
                                                    self.cfg["web_code"], port=port, secret=self.cfg["web_secret"],
+                                                   cameras=self._cameras_web,
                                                    apres_modif=lambda: self.messages.put(("tortues", None))).demarrer()
                     self.cfg["web_port"] = port
                     break
@@ -1683,7 +1754,41 @@ class App:
                                 fill=(16, 20, 15, 220))
             d.text((lw / 2, lh / 2), texte, font=F["attente"], fill=(233, 238, 227), anchor="mm")
         self._habillage(d, (lw, lh))
+        self._fil_evenements(d, (lw, lh))
         self._montrer_diffusion(img)
+
+    def _fil_evenements(self, d, taille, duree=15.0):
+        """Les trois derniers événements, en bas à droite, qui s'effacent en fondu."""
+        lw, lh = taille
+        F = self.f_diff
+        maintenant = time.time()
+        recents = [e for e in list(self.fil_direct) if maintenant - e[0] < duree][-3:]
+        y = lh - 76 - 60 * len(recents)
+        for instant, heure, texte in recents:
+            age = maintenant - instant
+            opacite = min(1.0, age / 0.4, (duree - age) / 2.0)         # apparaît vite, s'efface en 2 s
+            ligne = f"{heure}   {texte}"
+            tw = d.textlength(ligne, font=F["bas"])
+            d.rounded_rectangle([lw - tw - 64, y, lw - 24, y + 52], radius=16, fill=(16, 20, 15, int(205 * opacite)))
+            d.text((lw - 44, y + 26), ligne, font=F["bas"], fill=(233, 238, 227, int(255 * opacite)), anchor="rm")
+            y += 60
+
+    # -------------------------------------------------------------- mises à jour
+    def _verifier_maj(self):
+        """Au démarrage : une version plus récente sur GitHub ? Dans un fil, sans rien bloquer."""
+        def travail():
+            derniere = derniere_version()
+            if derniere and version_tuple(derniere) > version_tuple(VERSION):
+                self.messages.put(("maj", derniere))
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _telecharger_maj(self):
+        if self.maj_disponible and messagebox.askyesno(
+                t("Mise à jour"), t("Broutille {version} est disponible (vous avez la {actuelle}).\n\nTélécharger l'installateur ? "
+                                    "Fermez Broutille avant de le lancer : vos tortues, visites et réglages sont gardés.",
+                                    version=self.maj_disponible, actuelle=VERSION)):
+            import webbrowser
+            webbrowser.open(INSTALLATEUR)
 
     def _montrer_diffusion(self, img):
         self.derniere_diffusion = img
