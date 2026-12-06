@@ -16,7 +16,8 @@
 |---|---|
 | 🎥 **Enregistrement automatique** | Un clip dès qu'une tortue arrive, 3 s d'avant comprises, limité à 2 min même si elle mange une heure. |
 | 📷 **Caméras** | Webcam USB, **caméra IP Wi-Fi** (Mercusys, Tapo, toute caméra RTSP : cherchée sur le réseau, testée, sans application à laisser ouverte), fenêtre ouverte (EZVIZ Studio… même cachée), flux RTSP/HLS, page YouTube, fichier vidéo. |
-| 🎛 **Plusieurs caméras** | Mangeoire, abri, bassin : une surveillance par caméra, en même temps. Une pastille par caméra (vert : surveillée, rouge : tortue à table, ambre : image figée). Chaque visite note sa caméra. |
+| 🎛 **Plusieurs caméras** | Mangeoire, abri, bassin : une surveillance par caméra, en même temps. Une pastille par caméra (vert : surveillée, rouge : tortue à table, ambre : image figée). Chaque visite note sa caméra ; une tortue vue par deux caméras en même temps ne compte qu'une visite. |
+| 🌤 **Météo du jardin** | Température et pluie (service gratuit Open-Meteo ou vos capteurs) sur le direct et avec chaque visite. Onglet Météo : mangent-elles moins quand il fait froid ? |
 | 🐢 **Tortues seulement** | Pierres, mains, ombres sont écartées ; *Pas une tortue* efface le reste et ne revient plus. |
 | 🔎 **Espèce** | Radiée ou sillonnée par défaut ; 9 espèces au choix. |
 | 🏷️ **Individu** | Chaque tortue est reconnue par le dessin de sa carapace. En cas de doute : « Zoé ? », confirmé d'un clic, et Broutille retient ces images. |
@@ -41,7 +42,7 @@
 | | |
 |---|---|
 | 📱 **Téléphone** | Une page sur le Wi-Fi de la maison, ouverte en scannant un QR code et protégée par un code : direct de la caméra de votre choix, repas du jour, fiches, pesée ou soin noté depuis le jardin, photo ajoutée à l'album. |
-| 🔔 **Alertes** | Même loin de la maison, avec l'appli gratuite ntfy : tortue absente, perte de poids, image figée, surveillance arrêtée. Une alerte par épisode. |
+| 🔔 **Alertes** | Même loin de la maison, avec l'appli gratuite ntfy : tortue absente, perte de poids, image figée, surveillance arrêtée. Une alerte par épisode, avec la photo de la tortue ou de la caméra. |
 | 🎬 **Clips verticaux** | Après la visite d'une tortue reconnue : 1080 × 1920, 25 s, le cadre suit la tortue, nom et âge incrustés. Prêts pour Shorts, Reels et TikTok, téléchargeables depuis le téléphone. |
 | 📺 **Plein écran** | Pour diffuser en direct sur YouTube (avec OBS) : noms et âges des tortues reconnues, « EN DIRECT », heure, repas du jour, un fil d'événements (« TOBLERONE arrive à table »), rien de privé à l'écran. Touche P : photo 1920 × 1080. |
 | ⬇ **Mises à jour** | Une nouvelle version publiée est signalée en haut de la fenêtre ; un clic télécharge l'installateur. |
@@ -174,7 +175,7 @@ Le dernier test compare une tortue inconnue à 2 à 10 fiches de 30 à 60 photos
 - **Sulcata** : carapace moins dessinée que la radiata ; les bonnes conditions de lumière comptent davantage.
 - **Croissance** : le dessin d'un juvénile change. Confirmer des visites régulièrement entretient sa galerie.
 - **Espèces proches** : Hermann et grecque se confondent souvent (environ 1 fois sur 3 seulement juste). Elles ne sont pas cochées par défaut.
-- **Plusieurs caméras** : une tortue vue en même temps par deux caméras compte deux visites. Placez-les sur des endroits différents (mangeoire, abri).
+- **Plusieurs caméras** : une tortue « Inconnue » vue en même temps par deux caméras compte deux visites ; une fois nommée, les deux sont réunies.
 - **Traductions** : faites par machine et vérifiées sur la forme (aucun texte manquant), pas relues par des locuteurs natifs.
 - **Mangeoire** : la tenue des piquets est à vérifier selon votre terrain.
 

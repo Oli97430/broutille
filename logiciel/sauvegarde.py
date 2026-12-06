@@ -15,7 +15,7 @@ from broutille_cam import VERROU_JOURNAL
 from i18n import t
 
 GARDER = 7
-FICHIERS = ("visites.csv", "visites_en_attente.jsonl", "registre.json", "registre.bak")
+FICHIERS = ("visites.csv", "visites_en_attente.jsonl", "registre.json", "registre.bak", "meteo.csv")
 DOSSIERS = ("individus", "pas_une_tortue", "positions")
 PREFIXE = "Broutille_"
 

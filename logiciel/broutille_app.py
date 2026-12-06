@@ -31,6 +31,7 @@ import deplacements
 import demarrage
 import fiches
 import i18n
+import meteo
 import rapports
 import sauvegarde
 import sources
@@ -45,7 +46,7 @@ ICI = Path(__file__).resolve().parent
 if (ICI / "hf_cache").is_dir():     # version installée : modèles livrés avec l'installateur
     os.environ.setdefault("HF_HOME", str(ICI / "hf_cache"))
 CONFIG = Path.home() / ".broutille.json"
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 DEPOT = "Oli97430/broutille"
 INSTALLATEUR = f"https://github.com/{DEPOT}/releases/latest/download/Broutille-Setup.exe"
 
@@ -97,6 +98,11 @@ DEFAUTS = {
     "ntfy_actif": False,        # alertes sur le téléphone par l'appli ntfy
     "ntfy_sujet": "",           # sujet secret, tiré au hasard au premier usage
     "ntfy_serveur": alertes.SERVEUR,
+    "ntfy_photos": True,        # joindre une photo aux alertes (gardée quelques heures par ntfy.sh)
+    "meteo_actif": False,       # météo du jardin : sur le direct, avec chaque visite, relevée toutes les 10 min
+    "meteo_lieu": "",           # commune choisie (libellé)
+    "meteo_lat": None, "meteo_lon": None,   # arrondies au centième de degré
+    "meteo_capteurs": "",       # adresses de vos boîtiers (sonde, pluviomètre), séparées par des virgules
     "clips_auto": True,         # clip vertical (Shorts / Reels) après la visite d'une tortue reconnue
     "langue": "",               # "" = langue de Windows
     "verifier_maj": True,       # au démarrage, regarder sur GitHub si une version plus récente existe
@@ -244,6 +250,7 @@ class App:
         self.fil_direct = deque(maxlen=20)      # (instant, heure, texte) : événements montrés en plein écran
         self.annoncees = {}             # tortue -> instant de sa dernière arrivée annoncée
         self.maj_disponible = None
+        self.meteo = {}                 # dernière météo lue ({"temp", "humidite", "pluie"})
         self.image_web = {}             # caméra -> dernière image, pour le téléphone
         self.serveur_web = None
         self.alertes = None
@@ -272,6 +279,7 @@ class App:
         self.root.after(15000, self._sauvegarde_auto)
         if self.cfg["verifier_maj"]:
             self.root.after(8000, self._verifier_maj)
+        self.root.after(3000, self._meteo_periodique)
         self._maj_alertes()
         threading.Thread(target=self._fil_clips, daemon=True).start()
         if self.cfg["web_actif"]:
@@ -440,8 +448,8 @@ class App:
         self.pastille.pack(side="right")
         self.lbl_modele = tk.Label(tete, text=t("Modèles : chargement…"), bg=FOND, fg=DISCRET, font=PT(10))
         self.lbl_modele.pack(side="right", padx=16)
-        self.lbl_maj = tk.Label(tete, bg=FOND, fg=AMBRE, font=PT(10, True), cursor="hand2")   # montré si une version existe
-        self.lbl_maj.bind("<Button-1>", lambda _e: self._telecharger_maj())
+        # météo et annonce de mise à jour : à droite de la ligne « Caméras », recréées avec elle
+        self.texte_meteo, self.lbl_meteo, self.lbl_maj = "", None, None
 
         cadre_barre = tk.Frame(r, bg=FOND)
         cadre_barre.grid(row=1, column=0, sticky="ew", padx=20, pady=(4, 10))
@@ -483,7 +491,7 @@ class App:
         self.video = tk.Label(cadre_video, bg="#070a06")
         self.video.pack(fill="both", expand=True)
         self.video.bind("<Configure>", lambda e: self._afficher_vide() if self.surveillance is None else None)
-        self.etat_pastilles = None
+        self.etat_pastilles = self.etat_complet = None
         self._maj_cameras()
         self.zones_video = []
         for bouton in ("<Button-1>", "<Button-3>"):
@@ -976,6 +984,8 @@ class App:
         btn_rejets = ttk.Button(f, text=t("Oublier les « Pas une tortue » ({n})", n=n_rejets), command=oublier,
                                 state="normal" if n_rejets else "disabled")
         btn_rejets.grid(row=16, column=0, sticky="w", pady=(14, 0))
+        ttk.Button(f, text="🌤  " + t("Météo du jardin…"), command=lambda: self.reglages_meteo(f)).grid(
+            row=16, column=1, sticky="w", pady=(14, 0))
 
         ttk.Button(f, text=t("Enregistrer"), style="Vert.TButton", command=enregistrer).grid(row=16, column=1, columnspan=2, sticky="e", pady=(14, 0))
 
@@ -993,8 +1003,10 @@ class App:
         """Pastilles des caméras : vert = surveillée, rouge = tortue à table, ambre = image figée."""
         etat = tuple((c["id"], c["nom"], c["id"] in self.surveillances, self.presence.get(c["id"], 0),
                       bool(self.figee.get(c["id"])), c["id"] == self.cfg["camera_courante"]) for c in self.cfg["cameras"])
-        if etat == self.etat_pastilles:
+        tout = (etat, self.texte_meteo, self.maj_disponible)
+        if tout == self.etat_complet:
             return
+        self.etat_complet = tout
         self.etat_pastilles = etat
         for w in self.barre_cameras.winfo_children():
             w.destroy()
@@ -1017,8 +1029,18 @@ class App:
                             bg=FOND, fg=VERT if toutes else ROUGE, font=PT(10, True), padx=12, pady=5, cursor="hand2")
             lien.pack(side="left", padx=(12, 0))
             lien.bind("<Button-1>", lambda _e: self.tout_demarrer() if toutes else self.tout_arreter())
-        tk.Label(self.barre_cameras, text=t("clic droit sur une caméra : la renommer ou la retirer"), bg=FOND, fg=DISCRET,
-                 font=PT(9)).pack(side="right")
+        self.lbl_maj = tk.Label(self.barre_cameras, bg=FOND, fg=AMBRE, font=PT(10, True), cursor="hand2",
+                                text="⬇  " + t("Version {version} disponible", version=self.maj_disponible)
+                                if self.maj_disponible else "")
+        self.lbl_maj.bind("<Button-1>", lambda _e: self._telecharger_maj())
+        self.lbl_meteo = tk.Label(self.barre_cameras, bg=FOND, fg=TEXTE, font=PT(10), text=self.texte_meteo)
+        if self.maj_disponible:
+            self.lbl_maj.pack(side="right", padx=(14, 0))
+        if self.texte_meteo:
+            self.lbl_meteo.pack(side="right", padx=(14, 0))
+        if not self.maj_disponible and not self.texte_meteo:
+            tk.Label(self.barre_cameras, text=t("clic droit sur une caméra : la renommer ou la retirer"), bg=FOND, fg=DISCRET,
+                     font=PT(9)).pack(side="right")
         if hasattr(self, "btn_demarrer"):
             en_cours = self.surveillance is not None
             if str(self.btn_demarrer.cget("state")) != "disabled" or not en_cours:
@@ -1103,7 +1125,7 @@ class App:
                 self.cfg["camera_courante"] = ""
                 self.choisir_camera(self.cfg["cameras"][0]["id"])
             self._ecrire_config()
-            self.etat_pastilles = None
+            self.etat_pastilles = self.etat_complet = None
             self._maj_cameras()
 
     def tout_demarrer(self, insister=False):
@@ -1144,6 +1166,7 @@ class App:
             sur_figee=lambda f, i=ident: self.messages.put(("figee", (i, f))))
         s.insister = insister
         s.camera, s.camera_id = cam["nom"], ident
+        s.meteo = lambda: self.meteo if self.cfg["meteo_actif"] else None
         self.surveillances[ident] = s
         threading.Thread(target=self._executer, args=(s, ident), daemon=True).start()
         self._maj_cameras()
@@ -1254,10 +1277,14 @@ class App:
                 self.lbl_etat.configure(text=contenu)
             elif genre == "tortues":
                 self._maj_tortues()
+            elif genre == "meteo":
+                if self.cfg["meteo_actif"]:
+                    self.meteo = contenu or self.meteo      # une lecture ratée garde la dernière valeur
+                    self.texte_meteo = meteo.texte({k: v for k, v in self.meteo.items() if k != "humidite"})
+                    self._maj_cameras()
             elif genre == "maj":
                 self.maj_disponible = contenu
-                self.lbl_maj.configure(text="⬇  " + t("Version {version} disponible", version=contenu))
-                self.lbl_maj.pack(side="right", padx=(0, 4))
+                self._maj_cameras()
             elif genre == "figee":
                 ident, figee = contenu
                 self.figee[ident] = figee
@@ -1270,10 +1297,13 @@ class App:
             elif genre == "sauvegarde":
                 self.lbl_etat.configure(text=contenu)
             elif genre == "visite":
-                self._ajouter_visite(contenu, True)
-                self._afficher_visite(contenu)
-                self._maj_stats()
-                self._maj_tortues()
+                if contenu.get("fusionnee"):        # réunie avec la visite d'une autre caméra : la liste est relue
+                    self.charger_historique()
+                else:
+                    self._ajouter_visite(contenu, True)
+                    self._afficher_visite(contenu)
+                    self._maj_stats()
+                    self._maj_tortues()
                 self._clip_auto(contenu)
                 if contenu.get("id_individu") in self.registre.fiches and secondes(contenu) >= 60:
                     self._evenement(t("{nom} repart après {duree}", nom=self.registre.fiches[contenu["id_individu"]]["nom"],
@@ -1576,6 +1606,10 @@ class App:
 
         btn_test = ttk.Button(bas_ntfy, text=t("Envoyer un test"), command=tester)
         btn_test.pack(side="left")
+        v_photos = tk.BooleanVar(value=self.cfg["ntfy_photos"])
+        ttk.Checkbutton(bas_ntfy, text=t("Joindre une photo aux alertes"), variable=v_photos,
+                        command=lambda: (self.cfg.update(ntfy_photos=v_photos.get()), self._ecrire_config())
+                        ).pack(side="left", padx=(14, 0))
         ttk.Separator(droite).pack(fill="x", pady=14)
         ttk.Checkbutton(droite, text="🎬 " + t("Clip vertical (Shorts, Reels) après chaque visite d'une tortue reconnue"),
                         variable=v_clips, command=lambda: (self.cfg.update(clips_auto=v_clips.get()),
@@ -1705,6 +1739,11 @@ class App:
         d.rounded_rectangle([lw - lh_h - 70, 24, lw - 24, 120], radius=16, fill=(16, 20, 15, 190))
         d.text((lw - 47, 30), heure, font=F["heure"], fill=(233, 238, 227), anchor="ra")
         d.text((lw - 47, 84), jour, font=F["age"], fill=(151, 163, 141), anchor="ra")
+        temps_qu_il_fait = meteo.texte({k: v for k, v in self.meteo.items() if k != "humidite"}) if self.cfg["meteo_actif"] else ""
+        if temps_qu_il_fait:
+            tw = d.textlength(temps_qu_il_fait, font=F["bas"])
+            d.rounded_rectangle([lw - tw - 64, 132, lw - 24, 180], radius=16, fill=(16, 20, 15, 190))
+            d.text((lw - 44, 156), temps_qu_il_fait, font=F["bas"], fill=(233, 238, 227), anchor="rm")
         if self.repas_du_jour:
             texte = t("Aujourd'hui à table :") + "   " + "   ·   ".join(f"{n}  {duree_lisible(s)}" for n, s in self.repas_du_jour[:4])
         else:
@@ -1883,6 +1922,11 @@ class App:
         origine = {"manuel": "  ·  " + t("corrigée à la main"), "nouvelle": "  ·  " + t("nouvelle tortue")}.get(ligne.get("source"), "")
         fiche = self.registre.fiches.get(ligne.get("id_individu"))
         identite = fiches.resume_identite(fiche) if fiche else t(ligne["espece"])
+        if ligne.get("temperature"):
+            try:
+                origine += "  ·  " + t("{n} °C", n=nombre(float(ligne["temperature"]), 1))
+            except ValueError:
+                pass
         if ligne.get("camera") and len(self.cfg["cameras"]) > 1:
             origine += f"  ·  {ligne['camera']}"
         self.lbl_details.configure(text=f"{identite}\n{quand}  ·  {duree_lisible(secondes(ligne))}{origine}"
@@ -2399,7 +2443,7 @@ class App:
         except OSError:
             fond_zones = None
         for titre, libelle in (("Rythme", t("Rythme")), ("Réseau social", t("Réseau social")), ("Dominance", t("Dominance")),
-                               ("Déplacements", t("Déplacements")), ("Santé", t("Santé"))):
+                               ("Déplacements", t("Déplacements")), ("Santé", t("Santé")), ("Météo", t("Météo"))):
             pages[titre] = tk.Frame(onglets, bg=CARTE, padx=8, pady=8)
             onglets.add(pages[titre], text=libelle)
 
@@ -2523,6 +2567,20 @@ class App:
                       "Une baisse peut venir de la météo (froid, pluie) : comparez avec la courbe de poids.")
                       ).pack(anchor="w", pady=(6, 0))
 
+            # météo : toutes les visites, jours où des relevés existent
+            tranches = meteo.repas_selon_temperature(journal, meteo.lire_releves(self.dossier), secondes)
+            if tranches:
+                tableau(pages["Météo"], (("temp", t("TEMPÉRATURE DE LA JOURNÉE"), 240), ("jours", t("JOURS"), 80),
+                                         ("min", t("À TABLE PAR JOUR"), 160), ("vis", t("VISITES PAR JOUR"), 160)),
+                        [(libelle, n, t("{n} min", n=f"{minutes:.0f}"), nombre(visites, 1)) for libelle, n, minutes, visites in tranches])
+                conclusion = meteo.resume_tranches(tranches)
+                if conclusion:
+                    ttk.Label(pages["Météo"], style="Carte.TLabel", text=conclusion).pack(anchor="w", pady=(10, 0))
+            ttk.Label(pages["Météo"], style="Discret.TLabel", wraplength=900, justify="left", text=(
+                t("Température moyenne de 8 h à 18 h, relevée toutes les dix minutes quand Broutille tourne.") if tranches
+                else t("Pas encore de relevé : activez la météo du jardin dans les Réglages (bouton « Météo du jardin »). "
+                       "Il faut quelques jours de relevés pour comparer."))).pack(anchor="w", pady=(8, 0))
+
         v_periode.trace_add("write", lambda *_: remplir())
         remplir()
 
@@ -2586,7 +2644,14 @@ class App:
                 journal = lire_journal(self.dossier)
             except (JournalOccupe, OSError):
                 return
-            envoyees = a.verifier(self.registre.copie_fiches(), journal, self.cfg["alerte_jours"])
+            def photo(cle):                 # sa dernière photo de visite, sinon sa photo de profil
+                visite = next((l for l in reversed(journal) if l.get("id_individu") == cle and l.get("photo")
+                               and (self.dossier / l["photo"]).is_file()), None)
+                chemin = self.dossier / visite["photo"] if visite else self.registre.photo_profil(cle)
+                return alertes.reduire(chemin) if chemin else None
+
+            envoyees = a.verifier(self.registre.copie_fiches(), journal, self.cfg["alerte_jours"],
+                                  photo=photo if self.cfg["ntfy_photos"] else None)
             if envoyees:
                 self.messages.put(("message", tn("{n} alerte envoyée au téléphone", "{n} alertes envoyées au téléphone",
                                                  len(envoyees))))
@@ -2598,7 +2663,9 @@ class App:
             self.alertes.en_fond(self.alertes.signaler, f"figee:{ident}:{int(time.time() // 1800)}",
                                  t("Image figée : {camera}", camera=nom) if len(self.cfg["cameras"]) > 1 else t("Image figée"),
                                  t("Le direct ne bouge plus depuis 5 minutes et la relance n'a pas marché. "
-                                   "Relancez le lecteur vidéo sur le PC."), 4, ("warning", "video_camera"))
+                                   "Relancez le lecteur vidéo sur le PC."), 4, ("warning", "video_camera"),
+                                 (lambda: alertes.reduire(self.image_web[ident][0])) if self.cfg["ntfy_photos"]
+                                 and ident in self.image_web else None)
 
     # -------------------------------------------------------------- clips verticaux
     def _fil_clips(self):
@@ -2661,6 +2728,130 @@ class App:
             return
         self.dernier_clip[cle] = time.time()
         self.file_clips.put((ligne, True, 0))
+
+    # -------------------------------------------------------------- météo du jardin
+    def _meteo_periodique(self):
+        """Toutes les dix minutes : lit la météo (dans un fil), l'affiche et la note dans meteo.csv."""
+        if self.cfg["meteo_actif"]:
+            cfg = {k: self.cfg.get(k) for k in ("meteo_lat", "meteo_lon", "meteo_capteurs")}
+            dossier = self.dossier
+
+            def travail():
+                m = meteo.lire(cfg)
+                if m:
+                    try:
+                        meteo.noter(dossier, m)
+                    except OSError:
+                        pass
+                self.messages.put(("meteo", m))
+            threading.Thread(target=travail, daemon=True).start()
+        else:
+            self.meteo = {}
+            self.texte_meteo = ""
+            self._maj_cameras()
+        if self._tk_vivant():
+            self.root.after(meteo.PERIODE_S * 1000, self._meteo_periodique)
+
+    def reglages_meteo(self, parent=None):
+        """Météo du jardin : commune (service en ligne Open-Meteo) et, si vous en avez, vos propres capteurs."""
+        f = tk.Toplevel(parent or self.root, bg=CARTE, padx=20, pady=16)
+        f.title(t("Météo du jardin"))
+        f.transient(parent or self.root)
+        f.grab_set()
+        v_actif = tk.BooleanVar(value=self.cfg["meteo_actif"])
+        v_lieu, v_capteurs = tk.StringVar(value=self.cfg["meteo_lieu"]), tk.StringVar(value=self.cfg["meteo_capteurs"])
+        choix = {"lat": self.cfg["meteo_lat"], "lon": self.cfg["meteo_lon"], "resultats": []}
+        ttk.Checkbutton(f, text=t("Afficher la météo sur le direct et la noter avec chaque visite"), variable=v_actif
+                        ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
+        ttk.Label(f, text=t("Commune"), style="Carte.TLabel").grid(row=1, column=0, sticky="w", padx=(0, 12))
+        lieux = ttk.Combobox(f, textvariable=v_lieu, width=40)
+        lieux.grid(row=1, column=1, sticky="w")
+        btn = ttk.Button(f, text="🔎  " + t("Chercher"))
+        btn.grid(row=1, column=2, padx=(8, 0))
+        ttk.Label(f, text=t("Vos capteurs (facultatif)"), style="Carte.TLabel").grid(row=2, column=0, sticky="w", padx=(0, 12), pady=(10, 0))
+        ttk.Entry(f, textvariable=v_capteurs, width=43).grid(row=2, column=1, sticky="w", pady=(10, 0))
+        statut = ttk.Label(f, style="Discret.TLabel", wraplength=560, justify="left")
+        statut.grid(row=3, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        ttk.Label(f, style="Discret.TLabel", wraplength=560, justify="left", text=t(
+            "La météo vient du service gratuit Open-Meteo : seule la position de la commune, arrondie à environ 1 km, "
+            "lui est envoyée. Vos capteurs : adresses de vos boîtiers sur le réseau (sonde, pluviomètre), séparées par "
+            "des virgules ; ce qu'ils mesurent remplace alors la valeur en ligne.")).grid(row=4, column=0, columnspan=3,
+                                                                                         sticky="w", pady=(10, 0))
+
+        def montrer(m):
+            if not f.winfo_exists():
+                return
+            statut.configure(text=t("En ce moment : {meteo}", meteo=meteo.texte(m)) if m else
+                             t("Aucune mesure reçue : vérifiez la commune, la connexion ou l'adresse des capteurs."))
+
+        def interroger(fonction, suite):
+            resultat = []
+
+            def travail():
+                try:
+                    resultat.append(fonction())
+                except OSError:
+                    resultat.append(None)
+            threading.Thread(target=travail, daemon=True).start()
+
+            def attendre():
+                if not f.winfo_exists():
+                    return
+                if not resultat:
+                    f.after(200, attendre)
+                    return
+                btn.configure(state="normal")
+                suite(resultat[0])
+            f.after(200, attendre)
+
+        def chercher():
+            btn.configure(state="disabled")
+            statut.configure(text=t("Recherche de la commune…"))
+            nom = v_lieu.get()
+
+            def suite(trouves):
+                choix["resultats"] = trouves or []
+                lieux.configure(values=[r[0] for r in choix["resultats"]])
+                if choix["resultats"]:
+                    v_lieu.set(choix["resultats"][0][0])
+                    choisir()
+                else:
+                    statut.configure(text=t("Commune introuvable : essayez un nom plus simple, ou vérifiez la connexion."))
+            interroger(lambda: meteo.chercher_lieu(nom, i18n.langue), suite)
+
+        def choisir(_=None):
+            r = next((r for r in choix["resultats"] if r[0] == v_lieu.get()), None)
+            if r:
+                choix["lat"], choix["lon"] = r[1], r[2]
+                statut.configure(text=t("Lecture de la météo…"))
+                interroger(lambda: meteo.lire({"meteo_lat": r[1], "meteo_lon": r[2], "meteo_capteurs": v_capteurs.get()}), montrer)
+
+        def enregistrer():
+            if v_actif.get() and choix["lat"] is None and not v_capteurs.get().strip():
+                messagebox.showerror(t("Météo du jardin"), t("Cherchez d'abord votre commune, ou indiquez un capteur."), parent=f)
+                return
+            self.cfg.update(meteo_actif=v_actif.get(), meteo_lieu=v_lieu.get().strip() if choix["lat"] is not None else "",
+                            meteo_lat=choix["lat"], meteo_lon=choix["lon"], meteo_capteurs=v_capteurs.get().strip())
+            self._ecrire_config()
+            f.destroy()
+            self._meteo_periodique_maintenant()
+
+        btn.configure(command=chercher)
+        lieux.bind("<<ComboboxSelected>>", choisir)
+        lieux.bind("<Return>", lambda _e: chercher())
+        ttk.Button(f, text=t("Enregistrer"), style="Vert.TButton", command=enregistrer).grid(row=5, column=2, sticky="e", pady=(14, 0))
+        if self.meteo and self.cfg["meteo_actif"]:
+            montrer(self.meteo)
+
+    def _meteo_periodique_maintenant(self):
+        """Après un changement de réglage : relit tout de suite, sans lancer une seconde série de relevés."""
+        if not self.cfg["meteo_actif"]:
+            self.meteo = {}
+            self.texte_meteo = ""
+            self._maj_cameras()
+            return
+        cfg = {k: self.cfg.get(k) for k in ("meteo_lat", "meteo_lon", "meteo_capteurs")}
+        threading.Thread(target=lambda: self.messages.put(("meteo", meteo.lire(cfg))), daemon=True).start()
 
     def _sauvegarde_auto(self):
         self._sauvegarde_maintenant()

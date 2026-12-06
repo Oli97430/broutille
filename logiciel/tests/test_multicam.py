@@ -114,6 +114,24 @@ app._sur_image("c2", image, etat)
 app._sur_image("c2", image, etat)
 verifier("arrivée annoncée une seule fois, avec la caméra", len(app.fil_direct) == 1
          and app.fil_direct[0][2] == "Zoé arrive à table  ·  Abri", list(app.fil_direct))
+# météo : affichée dans l'en-tête et sur le direct, notée par les surveillances (sans réseau : valeur injectée)
+app.cfg.update(meteo_actif=True, meteo_lieu="Saint-Denis, Réunion", meteo_lat=-20.88, meteo_lon=55.45)
+app.messages.put(("meteo", {"temp": 27.7, "humidite": 81.0, "pluie": 0.3}))
+for _ in range(10):
+    root.update()
+    time.sleep(0.05)
+verifier("météo dans l'en-tête et transmise aux surveillances", "27,7 °C" in app.lbl_meteo.cget("text")
+         and app.surveillances["c2"]._meteo() == {"temperature": "27.7", "pluie": "0.3"}, app.lbl_meteo.cget("text"))
+app.reglages_meteo()
+fenetre = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+for _ in range(10):
+    root.update()
+    time.sleep(0.05)
+from PIL import ImageGrab as _IG
+_IG.grab((fenetre.winfo_rootx(), fenetre.winfo_rooty(), fenetre.winfo_rootx() + fenetre.winfo_width(),
+          fenetre.winfo_rooty() + fenetre.winfo_height()), all_screens=True).save(d / "meteo.png")
+print("capture :", d / "meteo.png")
+fenetre.destroy()
 app.plein_ecran()
 app.diffusion.attributes("-fullscreen", False)
 app.diffusion.attributes("-topmost", False)

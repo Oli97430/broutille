@@ -10,13 +10,14 @@
 
 - **Automatic recording**: a clip as soon as a tortoise arrives (3 s before included), at most 2 min.
 - **Cameras**: USB webcam, **Wi-Fi IP camera** (Mercusys, Tapo, any RTSP camera — found on the network, tested, no app to keep open), an open window (EZVIZ Studio…, even hidden), RTSP/HLS streams, YouTube pages, video files.
-- **Several cameras at once**: feeder, shelter, pond… one watch per camera, a coloured pill each (green watched, red tortoise eating, amber frozen image). Every visit records its camera.
+- **Several cameras at once**: feeder, shelter, pond… one watch per camera, a coloured pill each (green watched, red tortoise eating, amber frozen image). Every visit records its camera; a tortoise seen by two cameras at the same time counts as one visit.
+- **Garden weather**: temperature and rain (free Open-Meteo service or your own sensors) on the live view and with every visit. A Weather tab answers: do they eat less when it is cold?
 - **Species and individuals**: species by BioCLIP; each tortoise recognised by its shell pattern. Doubtful visits show "Zoé ?" and are confirmed in one click (or with the keyboard in **To confirm**). Click a tortoise in the live video to name it or open its record.
 - **Full record per tortoise**: identity (sex, birth date with computed age, arrival, origin, distinctive marks, notes), weighings and weight curve, photo album, learned views, care log.
 - **Statistics and behaviour**: meals over 30 days, absences, 10 % weight loss, daily rhythm, who eats with whom, who chases whom, movements, health trend.
 - **Vet PDF**: two pages with photos, identity, meals, weight and last visits.
 - **Phone page** on your home Wi-Fi (QR code + code): live video, today's meals, records; add a weighing, a note or a photo from the garden.
-- **Alerts anywhere** with the free ntfy app: absent tortoise, weight loss, frozen image, monitoring stopped.
+- **Alerts anywhere** with the free ntfy app: absent tortoise, weight loss, frozen image, monitoring stopped, with a photo of the tortoise or of the camera.
 - **Vertical clips** (1080 × 1920, the frame follows the tortoise) ready for Shorts, Reels and TikTok.
 - **Full screen** for live streaming (YouTube via OBS): names and ages, "LIVE", time, today's meals, nothing private on screen.
 - **Daily backup** to a USB stick or OneDrive.

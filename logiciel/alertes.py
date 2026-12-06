@@ -12,9 +12,11 @@ l'application et du téléphone (le QR code le contient). Broutille y publie :
 Chaque alerte part une seule fois par épisode (alertes.json dans le dossier des visites) :
 pas de rafale à chaque vérification ni après un redémarrage.
 """
+import base64
 import json
 import secrets
 import threading
+import urllib.parse
 import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
@@ -35,8 +37,49 @@ def adresse_abonnement(serveur, sujet):
     return f"{serveur.rstrip('/')}/{sujet}"
 
 
-def envoyer(serveur, sujet, titre, message, priorite=3, etiquettes=("turtle",), delai=10):
-    """Publie une notification ; lève OSError si le serveur ne répond pas."""
+def _entete(texte):
+    """Valeur d'en-tête HTTP : telle quelle si elle est en ASCII, sinon encodée (RFC 2047, lue par ntfy)."""
+    texte = " ".join(str(texte).split())
+    try:
+        texte.encode("ascii")
+        return texte
+    except UnicodeEncodeError:
+        return "=?UTF-8?B?" + base64.b64encode(texte.encode("utf-8")).decode("ascii") + "?="
+
+
+def reduire(source, cote=1280, qualite=80):
+    """Photo jointe à une alerte : JPEG de 1280 px au plus (quelques centaines de Ko). source : chemin
+    d'une image, ou image BGR (tableau numpy). None si elle est illisible."""
+    import io
+    from PIL import Image
+    try:
+        if hasattr(source, "shape"):
+            img = Image.fromarray(source[..., ::-1].copy())
+        else:
+            with Image.open(source) as lue:
+                lue.draft("RGB", (cote * 2, cote * 2))
+                img = lue.convert("RGB")
+        img.thumbnail((cote, cote))
+        tampon = io.BytesIO()
+        img.save(tampon, "JPEG", quality=qualite)
+        return tampon.getvalue()
+    except Exception:
+        return None
+
+
+def envoyer(serveur, sujet, titre, message, priorite=3, etiquettes=("turtle",), delai=10, image=None):
+    """Publie une notification ; lève OSError si le serveur ne répond pas. image : octets JPEG joints
+    (la photo s'affiche dans la notification ; le serveur public ntfy.sh la garde quelques heures)."""
+    if image:
+        req = urllib.request.Request(
+            f"{serveur.rstrip('/')}/{urllib.parse.quote(sujet, safe='')}", data=image, method="PUT",
+            headers={"User-Agent": "Broutille", "Filename": "broutille.jpg", "Content-Type": "image/jpeg",
+                     "Title": _entete(titre), "Message": _entete(message), "Priority": str(int(priorite)),
+                     "Tags": ",".join(etiquettes)})
+        with urllib.request.urlopen(req, timeout=max(delai, 30)) as rep:
+            if rep.status >= 300:
+                raise OSError(t("ntfy : réponse {code}", code=rep.status))
+        return
     corps = json.dumps({"topic": sujet, "title": titre, "message": message, "priority": int(priorite),
                         "tags": list(etiquettes)}).encode("utf-8")
     req = urllib.request.Request(serveur.rstrip("/") + "/", data=corps, method="POST",
@@ -101,15 +144,28 @@ class Alertes:
         tmp.write_text(json.dumps(deja, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(self.chemin)
 
-    def signaler(self, episode, titre, message, priorite=3, etiquettes=("turtle",)):
-        """Envoie si cet épisode n'a pas encore été signalé ; renvoie True si envoyé."""
+    def signaler(self, episode, titre, message, priorite=3, etiquettes=("turtle",), image=None):
+        """Envoie si cet épisode n'a pas encore été signalé ; renvoie True si envoyé.
+        image : octets JPEG à joindre, ou fonction sans argument qui les donne (appelée seulement si
+        l'alerte part vraiment)."""
         with self._verrou:
             deja = self._deja()
             sujet_alerte = episode.rsplit(":", 1)[0]       # « absence:t123 » : un seul épisode retenu par sujet
             if deja.get(sujet_alerte) == episode:
                 return False
             try:
-                self.envoi(self.serveur, self.sujet, titre, message, priorite, etiquettes)
+                if callable(image):
+                    try:
+                        image = image()
+                    except Exception:       # photo introuvable : l'alerte part quand même
+                        image = None
+                if image:
+                    try:
+                        self.envoi(self.serveur, self.sujet, titre, message, priorite, etiquettes, image=image)
+                    except OSError:         # photo refusée (trop lourde, pièces jointes coupées) : texte seul
+                        self.envoi(self.serveur, self.sujet, titre, message, priorite, etiquettes)
+                else:
+                    self.envoi(self.serveur, self.sujet, titre, message, priorite, etiquettes)
             except OSError as e:
                 self.sur_erreur(t("Alerte non envoyée : {erreur}", erreur=e))
                 return False
@@ -117,9 +173,10 @@ class Alertes:
             self._retenir(deja)
             return True
 
-    def verifier(self, fiches, journal, jours_absence):
+    def verifier(self, fiches, journal, jours_absence, photo=None):
+        """photo(clé de la tortue) -> octets JPEG ou None : jointe à l'alerte de cette tortue."""
         return [ep for ep, *reste in a_envoyer(fiches, journal, jours_absence=jours_absence)
-                if self.signaler(ep, *reste)]
+                if self.signaler(ep, *reste, image=(lambda c=ep.split(":")[1]: photo(c)) if photo else None)]
 
     def en_fond(self, fonction, *args):
         threading.Thread(target=fonction, args=args, daemon=True).start()

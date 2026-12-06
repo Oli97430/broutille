@@ -389,6 +389,8 @@ Un clic sur une pastille affiche cette caméra. La vidéo, le plein écran et le
 
 Chaque visite note sa caméra : elle apparaît dans **Dernière visite** et dans la colonne `camera` du journal.
 
+**Une tortue vue par deux caméras en même temps ne compte qu'une visite.** Si la même tortue, nommée, est filmée par deux caméras au même moment (ou à moins de 30 secondes d'écart), Broutille réunit les deux lignes : la visite va de la première arrivée au dernier départ, garde le clip le plus long et note les deux caméras (« Mangeoire + Abri »). Les tortues « Inconnue » ne sont jamais réunies : nommez-les, et la réunion se fait à la correction.
+
 Au démarrage de Windows, toutes les caméras démarrent. Celles qui filment une fenêtre attendent que leur lecteur soit ouvert.
 
 Deux caméras font environ deux fois plus de calcul : sur un PC sans carte graphique, l'analyse de chacune est un peu plus espacée.
@@ -616,6 +618,8 @@ Vous êtes prévenu :
 
 Chaque alerte n'est envoyée qu'une fois par épisode.
 
+**Photo jointe** : avec *Joindre une photo aux alertes* (coché par défaut), l'alerte montre la tortue concernée (sa dernière photo à la mangeoire, sinon celle de sa fiche) ou, pour une image figée, ce que voit la caméra. La photo est réduite à 1280 px ; le serveur public ntfy.sh la garde quelques heures. Si le serveur refuse la photo, l'alerte part en texte seul.
+
 Les alertes passent par le service public ntfy.sh. Le nom du sujet, tiré au hasard, est la seule clé : ne le partagez pas.
 
 ### Clips verticaux pour Shorts, Reels et TikTok
@@ -693,6 +697,7 @@ Bouton **🧭 Comportement**. Tout vient du journal des visites, depuis la premi
 | **Réseau social** | qui mange avec qui : un trait par paire, plus épais quand elles sont souvent ensemble ; le rond grossit avec le temps à table |
 | **Dominance** | qui fait partir qui : une tortue arrive, l'autre s'en va dans la minute. Classement de la plus dominante à la moins dominante |
 | **Déplacements** | sur une photo de la mangeoire, les endroits où chaque tortue passe son temps ; la distance parcourue (en longueurs de carapace) et la part du temps en mouvement ; pour chaque paire : temps au contact, « l'une sur l'autre » (monte ou coup de bélier), poursuites et qui suit qui. Positions notées depuis la version 1.2 seulement |
+| **Météo** | mangent-elles moins quand il fait froid ? Par tranche de température de la journée (moins de 18 °C, 18 à 22, 22 à 26, 26 à 30, 30 et plus) : nombre de jours, minutes à table et visites par jour, et une phrase de conclusion. Demande la météo du jardin (voir Réglages) et quelques jours de relevés |
 | **Santé** | les 7 derniers jours comparés aux 30 d'avant ; en rouge : mange deux fois moins, ne vient plus depuis 3 jours alors qu'elle venait presque tous les jours, ou arrive 2 h plus tôt ou plus tard |
 
 - Seules les visites **nommées** comptent : plus vous confirmez de visites, plus l'analyse est juste.
@@ -708,6 +713,7 @@ Toutes les visites sont dans `visites.csv`, lisible par Excel. Fermez-le après 
 | Réglage | Effet | Par défaut |
 |---|---|---|
 | Signaler les nouvelles versions | au démarrage, Broutille regarde sur GitHub si une version plus récente existe et l'affiche en haut de la fenêtre ; un clic télécharge l'installateur | coché |
+| 🌤 Météo du jardin | température et pluie affichées dans la fenêtre et sur le direct plein écran, notées avec chaque visite (colonnes `temperature` et `pluie` du journal) et relevées toutes les 10 minutes dans `meteo.csv` | non |
 | Langue | interface, page du téléphone, alertes, graphiques et fiche PDF, en 13 langues ; appliquée au prochain démarrage | langue de Windows (anglais si elle n'est pas traduite) |
 | Dossier des visites | où tout est rangé | `Vidéos\Broutille` |
 | Signaler une tortue absente | alerte rouge | 3 jours |
@@ -729,6 +735,8 @@ Le curseur **Exigence pour nommer une tortue**, en bas de fenêtre :
 - trop d'« Inconnue » alors que votre galerie est fournie : baissez-le un peu.
 
 Le ménage ne touche jamais au journal ni aux galeries des tortues.
+
+**Météo du jardin** : bouton **🌤 Météo du jardin…** dans les Réglages. Tapez le nom de votre commune, cliquez **Chercher**, choisissez-la dans la liste, puis **Enregistrer**. La météo vient du service gratuit Open-Meteo, sans compte : seule la position de la commune, arrondie à environ 1 km, lui est envoyée. Si vous avez vos propres capteurs sur le réseau (sonde, pluviomètre des boîtiers Broutille), indiquez leurs adresses séparées par des virgules : ce qu'ils mesurent remplace la valeur en ligne. Un capteur doit répondre en JSON, par exemple `{"temperature": 21.4, "humidite": 70}` ou `{"mm_1h": 2.5}`.
 
 **Sauvegarde** : choisissez un dossier sur une clé USB, un autre disque ou OneDrive. Broutille y écrit `Broutille_AAAA-MM-JJ.zip` une fois par jour, dès l'ouverture puis toutes les heures s'il manque celui du jour, et garde les 7 derniers. Pour restaurer : Broutille fermé, ouvrez l'archive et copiez son contenu dans le dossier des visites. Une clé débranchée ne bloque rien : le message « Sauvegarde impossible » s'affiche et Broutille réessaie l'heure suivante.
 

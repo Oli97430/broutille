@@ -43,7 +43,9 @@ from i18n import t
 from sources import est_fichier, masquer, ouvrir_source, source_depuis_texte
 
 COLONNES = ["id_visite", "date", "heure", "duree_s", "individu", "espece", "confiance", "video", "photo", "source",
-            "corrige", "id_individu", "proposition", "id_proposition", "camera"]
+            "corrige", "id_individu", "proposition", "id_proposition", "camera", "temperature", "pluie"]
+SEPARATEUR_CAMERAS = " + "      # « Mangeoire + Abri » : la même visite vue par deux caméras
+CHEVAUCHEMENT_S = 30            # deux caméras, même tortue, à moins de 30 s d'écart : une seule visite
 # ces deux valeurs sont écrites telles quelles dans le journal et les fiches : traduites seulement à l'affichage
 INCONNUE = "Inconnue"
 PAS_UNE_TORTUE = "Pas une tortue"
@@ -278,6 +280,58 @@ def ajouter_ligne(dossier, ligne):
         except JournalOccupe:
             _attente(dossier).write_text("", encoding="utf-8")
         return True
+
+
+def _debut(ligne):
+    try:
+        return datetime.strptime(f"{ligne['date']} {ligne['heure'][:8]}", "%Y-%m-%d %H:%M:%S")
+    except (KeyError, ValueError):
+        return None
+
+
+def fusionner_doublon(dossier, id_visite):
+    """Une tortue vue au même moment par deux caméras ne mange qu'une fois : la visite `id_visite`
+    est réunie avec celle de la même tortue, sur une autre caméra, qui la chevauche (à CHEVAUCHEMENT_S
+    près). Reste la ligne commencée la première, allongée jusqu'à la fin de la dernière, avec le clip et
+    la photo de la plus longue, et les deux caméras. Renvoie la ligne réunie, ou None s'il n'y a rien à
+    réunir. Seules les tortues nommées sont réunies : deux « Inconnue » peuvent être deux tortues.
+    JournalOccupe si le journal est bloqué."""
+    def reunir(lignes):
+        nouvelle = next((l for l in lignes if l.get("id_visite") == id_visite), None)
+        if nouvelle is None or not nouvelle.get("id_individu") or not nouvelle.get("camera"):
+            return None
+        debut_n = _debut(nouvelle)
+        if debut_n is None:
+            return None
+        fin_n = debut_n + timedelta(seconds=secondes(nouvelle))
+        cameras_n = set(nouvelle["camera"].split(SEPARATEUR_CAMERAS))
+        marge = timedelta(seconds=CHEVAUCHEMENT_S)
+        for autre in lignes:
+            debut_a = _debut(autre)
+            if autre is nouvelle or autre.get("id_individu") != nouvelle["id_individu"] or debut_a is None \
+                    or not autre.get("camera") or cameras_n & set(autre["camera"].split(SEPARATEUR_CAMERAS)):
+                continue
+            fin_a = debut_a + timedelta(seconds=secondes(autre))
+            if debut_a > fin_n + marge or debut_n > fin_a + marge:
+                continue
+            premiere, seconde = (autre, nouvelle) if debut_a <= debut_n else (nouvelle, autre)
+            longue = max((autre, nouvelle), key=secondes)
+            debut, fin = min(debut_a, debut_n), max(fin_a, fin_n)
+            noms = premiere["camera"].split(SEPARATEUR_CAMERAS)
+            noms += [c for c in seconde["camera"].split(SEPARATEUR_CAMERAS) if c not in noms]
+            premiere.update(duree_s=f"{(fin - debut).total_seconds():.0f}", video=longue.get("video", ""),
+                            photo=longue.get("photo", ""), camera=SEPARATEUR_CAMERAS.join(noms),
+                            confiance=max(premiere.get("confiance") or "0", seconde.get("confiance") or "0"),
+                            corrige=premiere.get("corrige") or seconde.get("corrige") or "",
+                            source="manuel" if "manuel" in (premiere.get("source"), seconde.get("source"))
+                            else premiere.get("source", ""))
+            for champ in ("temperature", "pluie"):
+                premiere[champ] = premiere.get(champ) or seconde.get(champ) or ""
+            lignes.remove(seconde)
+            return dict(premiere)
+        return None
+
+    return modifier_journal(dossier, reunir)
 
 
 def secondes(ligne):
@@ -960,6 +1014,7 @@ class Surveillance:
         self.insister = False           # True : attendre la source sans fin (démarrage automatique)
         self.camera = ""                # nom de la caméra, noté dans le journal (plusieurs caméras)
         self.camera_id = ""             # ajouté au nom des clips : deux caméras peuvent en ouvrir un à la même seconde
+        self.meteo = None               # fonction -> {"temp", "pluie"} du moment, notée avec chaque visite
         self.dossier = Path(dossier)
         self.registre = registre or Registre(self.dossier)
         self.detecteur = detecteur or vision.DetecteurTortues()
@@ -1240,6 +1295,13 @@ class Surveillance:
             cle = r.resoudre(cle) if cle else None
             ligne = self._ligne_visite(piste, cle, espece, score, source, manuelle, base_visite, photo, duree)
             ecrite = ajouter_ligne(self.dossier, ligne)
+            if ecrite and cle and self.camera:
+                try:                    # déjà vue en même temps par une autre caméra : une seule visite
+                    reunie = fusionner_doublon(self.dossier, base_visite)
+                except (JournalOccupe, OSError):
+                    reunie = None
+                if reunie:
+                    ligne = {**reunie, "fusionnee": "1"}
         if not ecrite:
             self.sur_message(t("visites.csv est ouvert ailleurs : la visite attend d'y être écrite"))
         if cle:
@@ -1257,6 +1319,15 @@ class Surveillance:
         self.sur_visite(ligne)
         return ligne
 
+    def _meteo(self):
+        try:
+            m = self.meteo() if self.meteo else None
+        except Exception:               # la météo ne doit jamais faire perdre une visite
+            m = None
+        m = m or {}
+        return {"temperature": "" if m.get("temp") is None else f"{m['temp']:.1f}",
+                "pluie": "" if m.get("pluie") is None else f"{m['pluie']:.1f}"}
+
     def _ligne_visite(self, piste, cle, espece, score, source, manuelle, base_visite, photo, duree):
         r = self.registre
         fiche = r.copie_fiches().get(cle) if cle else None
@@ -1265,7 +1336,7 @@ class Surveillance:
                  "espece": fiche["espece"] if fiche else espece, "confiance": f"{min(score, 1):.2f}",
                  "video": piste.clip or "", "photo": photo, "source": source, "corrige": "1" if manuelle else "",
                  "id_individu": cle or "",
-                 "proposition": "", "id_proposition": "", "camera": self.camera}
+                 "proposition": "", "id_proposition": "", "camera": self.camera, **self._meteo()}
         probable = piste.probable()
         probable = r.resoudre(probable) if probable else None
         fiche_probable = r.copie_fiches().get(probable) if probable else None
@@ -1522,6 +1593,13 @@ def corriger_visite(dossier, registre, id_visite, cle):
             and not registre.fichiers.get(ancienne) \
             and not any(l.get("id_individu") == ancienne for l in lire_journal(dossier)):
         registre.supprimer(ancienne)    # une tortue provisoire dont il ne reste rien, ni photo ni visite
+    if cle != PAS_UNE_TORTUE:
+        try:
+            reunie = fusionner_doublon(dossier, id_visite)
+        except (JournalOccupe, OSError):
+            reunie = None
+        if reunie:
+            resultat = {**resultat, **reunie}
     return resultat
 
 
